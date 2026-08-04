@@ -6,10 +6,10 @@ Also establishes the Engine test harness all later tickets reuse: injectable cre
 
 **Blocked by:** 01 — Research: provider endpoints & auth file formats.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] With a fixture credential file and fake API, the Engine produces a Snapshot with plan name, windows, percentages, and reset times
-- [ ] Live run against a real `~/.claude/.credentials.json` renders the panel with ticking countdowns
-- [ ] Quota refetch at 10s; countdown ticks at 1s between fetches
-- [ ] tokenpoor never writes to the credential store (ADR-0004)
-- [ ] No estimation anywhere — only provider-reported numbers (ADR-0003)
+- [x] With a fixture credential file and fake API, the Engine produces a Snapshot with plan name, windows, percentages, and reset times
+- [x] Live run against a real `~/.claude/.credentials.json` renders the panel with ticking countdowns
+- [x] Quota refetch at 10s; countdown ticks at 1s between fetches
+- [x] tokenpoor never writes to the credential store (ADR-0004)
+- [x] No estimation anywhere — only provider-reported numbers (ADR-0003)
