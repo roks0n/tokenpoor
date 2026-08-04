@@ -78,7 +78,24 @@ No explicit expiry field: expiry lives in the JWTs' `exp` claim (decode locally,
 `GET https://chatgpt.com/backend-api/wham/usage`
 Headers: `Authorization: Bearer <access_token>`, `chatgpt-account-id: <account_id>`
 
-Existence confirmed on 2026-08-04: with an expired token it returns structured JSON `{"error": {"code": "token_expired", …}, "status": 401}` — which is also exactly tokenpoor's expired-token detection signal. A fresh-token response could not be captured (token expired; ADR-0004 forbids refreshing). Response shape per Codex CLI source (`codex-rs/backend-client/src/client/rate_limit_resets.rs` + `types.rs`, github.com/openai/codex @ main, 2026-08-04): a `RateLimitStatusPayload` (rate-limit windows with used-percent and reset info) flattened alongside optional `rate_limit_reset_credits`. **Ticket 04 must capture a live sample** once the user re-auths `codex`; path style alternative `https://chatgpt.com/backend-api/codex/usage` returns HTML (not an API) — use the `wham` path with ChatGPT auth.
+Existence confirmed on 2026-08-04: with an expired token it returns structured JSON `{"error": {"code": "token_expired", …}, "status": 401}` — which is also exactly tokenpoor's expired-token detection signal. Path style alternative `https://chatgpt.com/backend-api/codex/usage` returns HTML (not an API) — use the `wham` path with ChatGPT auth.
+
+Live sample captured 2026-08-04 with a fresh token (HTTP 200, trimmed, ids redacted):
+
+```json
+{
+  "email": "…", "plan_type": "plus",
+  "rate_limit": {
+    "allowed": false, "limit_reached": true,
+    "primary_window": {"used_percent": 100, "limit_window_seconds": 604800, "reset_after_seconds": 299867, "reset_at": 1786175577},
+    "secondary_window": null
+  },
+  "credits": {"has_credits": false, "balance": "0"},
+  "rate_limit_reset_credits": {"available_count": 0}
+}
+```
+
+Notes: `plan_type` and `email` come straight from the response (no JWT decode needed for display; the JWT `exp` claim is still the local expiry check). Windows are `primary_window`/`secondary_window` with `used_percent`, `limit_window_seconds` (604800 = weekly; 18000 = 5-hour), and `reset_at` epoch **seconds** (unlike Anthropic's ISO strings and the auth files' epoch ms). `limit_reached: true` marks the exceeded state. `credits.balance` exists for pay-per-use credits (future Spend interest).
 
 ## opencode (Zen + Go)
 

@@ -5,10 +5,12 @@ package providers
 import (
 	"github.com/roks0n/tokenpoor/internal/engine"
 	"github.com/roks0n/tokenpoor/internal/provider/anthropic"
+	"github.com/roks0n/tokenpoor/internal/provider/openai"
 )
 
 func All() []engine.Provider {
 	return []engine.Provider{
 		anthropic.Provider{},
+		openai.Provider{},
 	}
 }

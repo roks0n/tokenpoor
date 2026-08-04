@@ -17,8 +17,10 @@ type Env struct {
 	CredentialRoot string
 	// AnthropicBaseURL overrides the Anthropic API origin when non-empty.
 	AnthropicBaseURL string
-	HTTPClient       *http.Client
-	Now              func() time.Time
+	// OpenAIBaseURL overrides the Codex backend origin when non-empty.
+	OpenAIBaseURL string
+	HTTPClient    *http.Client
+	Now           func() time.Time
 }
 
 func (e Env) Client() *http.Client {

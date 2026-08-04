@@ -4,9 +4,9 @@
 
 **Blocked by:** 01 — Research; 02 — Walking skeleton.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Fixture `auth.json` + fake API → Snapshot with plan name and windows
-- [ ] Live run shows Anthropic and OpenAI panels side by side, refreshing independently
-- [ ] A failure in one provider leaves the other panel updating
-- [ ] Diff touches only the new provider module + registration
+- [x] Fixture `auth.json` + fake API → Snapshot with plan name and windows
+- [x] Live run shows Anthropic and OpenAI panels side by side, refreshing independently
+- [x] A failure in one provider leaves the other panel updating
+- [x] Diff touches only the new provider module + registration

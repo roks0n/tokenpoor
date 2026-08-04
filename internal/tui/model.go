@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -79,11 +80,20 @@ func fetchCmd(env engine.Env, provs []engine.Provider) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), quotaRefreshInterval)
 		defer cancel()
-		var results []fetchResult
-		for _, acc := range engine.Discover(env, provs) {
-			snap, err := acc.Fetch(ctx)
-			results = append(results, fetchResult{id: acc.ID(), snap: snap, err: err})
+		accounts := engine.Discover(env, provs)
+		// One goroutine per account: a slow provider must never delay
+		// the others (spec, Implementation Decisions).
+		results := make([]fetchResult, len(accounts))
+		var wg sync.WaitGroup
+		for i, acc := range accounts {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				snap, err := acc.Fetch(ctx)
+				results[i] = fetchResult{id: acc.ID(), snap: snap, err: err}
+			}()
 		}
+		wg.Wait()
 		return snapshotsMsg(results)
 	}
 }
@@ -189,6 +199,8 @@ func providerTitle(id string) string {
 	switch id {
 	case "anthropic":
 		return "Anthropic"
+	case "openai":
+		return "OpenAI"
 	}
 	return id
 }
