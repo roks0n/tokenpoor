@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,6 +26,15 @@ func TestCountdown(t *testing.T) {
 				t.Errorf("Countdown = %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestEmptyStateListsScannedLocations(t *testing.T) {
+	got := EmptyState([]string{"/home/x/.claude/.credentials.json", "/home/x/.codex/auth.json"})
+	for _, want := range []string{"no LLM accounts found", "/home/x/.claude/.credentials.json", "/home/x/.codex/auth.json"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("EmptyState missing %q in:\n%s", want, got)
+		}
 	}
 }
 

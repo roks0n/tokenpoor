@@ -33,6 +33,18 @@ func Countdown(until, now time.Time) string {
 	}
 }
 
+// EmptyState explains exactly what Discovery looked for, so a first run
+// that finds nothing is self-diagnosing.
+func EmptyState(locations []string) string {
+	var b strings.Builder
+	b.WriteString("no LLM accounts found\n\nDiscovery scanned:\n")
+	for _, l := range locations {
+		b.WriteString("  · " + l + "\n")
+	}
+	b.WriteString("\nlog in with a supported CLI (claude, codex, opencode) and tokenpoor will pick it up")
+	return b.String()
+}
+
 // Bar renders a fixed-width usage bar for a 0-100 percentage.
 func Bar(percent float64, width int) string {
 	if percent < 0 {

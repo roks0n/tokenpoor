@@ -4,6 +4,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -44,8 +45,14 @@ type refreshTickMsg time.Time
 type Model struct {
 	env       engine.Env
 	providers []engine.Provider
-	results   map[string]fetchResult
+	// snaps holds the last good Snapshot per account; errs the current
+	// fetch failure, if any. Both can be set at once: stale data plus
+	// the reason it is stale.
+	snaps     map[string]engine.Snapshot
+	errs      map[string]error
 	order     []string
+	fetched   bool
+	locations []string
 	now       time.Time
 	width     int
 }
@@ -54,7 +61,9 @@ func New(env engine.Env, providers []engine.Provider) Model {
 	return Model{
 		env:       env,
 		providers: providers,
-		results:   map[string]fetchResult{},
+		snaps:     map[string]engine.Snapshot{},
+		errs:      map[string]error{},
+		locations: engine.ScannedLocations(env, providers),
 		now:       env.NowFunc()(),
 	}
 }
@@ -102,12 +111,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case refreshTickMsg:
 		return m, tea.Batch(fetchCmd(m.env, m.providers), refreshTick())
 	case snapshotsMsg:
-		seen := map[string]bool{}
+		m.fetched = true
 		var order []string
 		for _, r := range msg {
-			m.results[r.id] = r
 			order = append(order, r.id)
-			seen[r.id] = true
+			if r.err == nil {
+				m.snaps[r.id] = r.snap
+				delete(m.errs, r.id)
+			} else {
+				m.errs[r.id] = r.err
+			}
 		}
 		m.order = order
 	}
@@ -115,32 +128,53 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) View() string {
-	if len(m.order) == 0 {
+	if !m.fetched {
 		return dimStyle.Render("tokenpoor — discovering accounts…") + "\n"
+	}
+	if len(m.order) == 0 {
+		return panelStyle.Render(EmptyState(m.locations)) + "\n"
 	}
 	var panels []string
 	for _, id := range m.order {
-		panels = append(panels, m.renderPanel(m.results[id]))
+		panels = append(panels, m.renderPanel(id))
 	}
 	footer := dimStyle.Render("q quit")
 	return strings.Join(panels, "\n") + "\n" + footer + "\n"
 }
 
-func (m Model) renderPanel(r fetchResult) string {
-	if r.err != nil {
-		title := titleStyle.Render(r.id)
-		return panelStyle.Render(title + "\n" + fmt.Sprintf("fetch failed: %v", r.err))
+func (m Model) renderPanel(id string) string {
+	snap, hasSnap := m.snaps[id]
+	err := m.errs[id]
+
+	if !hasSnap {
+		// No data ever fetched for this account: the error is the panel.
+		return panelStyle.Render(titleStyle.Render(id) + "\n" + errLine(err))
 	}
-	s := r.snap
-	title := titleStyle.Render(providerTitle(s.ProviderID) + " — " + s.Plan)
-	if s.AccountLabel != "" {
-		title += dimStyle.Render("  " + s.AccountLabel)
+
+	title := titleStyle.Render(providerTitle(snap.ProviderID) + " — " + snap.Plan)
+	if snap.AccountLabel != "" {
+		title += dimStyle.Render("  " + snap.AccountLabel)
 	}
 	lines := []string{title}
-	for _, w := range s.Windows {
+	for _, w := range snap.Windows {
 		lines = append(lines, renderWindow(w, m.now))
 	}
+	if err != nil {
+		// Stale but honest: keep showing the last good data, labelled
+		// with when it was fetched and why it stopped updating.
+		lines = append(lines, dimStyle.Render("as of "+snap.FetchedAt.Format("15:04")+" — "+errLine(err)))
+	}
 	return panelStyle.Render(strings.Join(lines, "\n"))
+}
+
+// errLine renders typed unavailability as its own message and anything
+// else as a plain fetch failure.
+func errLine(err error) string {
+	var unavail *engine.Unavailable
+	if errors.As(err, &unavail) {
+		return unavail.Error()
+	}
+	return fmt.Sprintf("fetch failed: %v", err)
 }
 
 func renderWindow(w engine.Window, now time.Time) string {

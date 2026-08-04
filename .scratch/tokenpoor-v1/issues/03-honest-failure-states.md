@@ -4,10 +4,10 @@
 
 **Blocked by:** 02 — Walking skeleton: Anthropic panel live.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Expired-token fixture → panel shows re-auth instruction naming the owning CLI
-- [ ] Provider 500/timeout/malformed-response fixtures → typed error state in that panel only
-- [ ] Stale values are labelled with their fetch time once a refresh fails
-- [ ] Empty discovery → friendly state listing scanned locations
-- [ ] The app never crashes on any of the above (undocumented endpoints may change)
+- [x] Expired-token fixture → panel shows re-auth instruction naming the owning CLI
+- [x] Provider 500/timeout/malformed-response fixtures → typed error state in that panel only
+- [x] Stale values are labelled with their fetch time once a refresh fails
+- [x] Empty discovery → friendly state listing scanned locations
+- [x] The app never crashes on any of the above (undocumented endpoints may change)

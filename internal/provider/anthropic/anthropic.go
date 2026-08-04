@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/roks0n/tokenpoor/internal/engine"
 )
@@ -29,9 +30,16 @@ type credentialsFile struct {
 	} `json:"claudeAiOauth"`
 }
 
+func credentialsPath(env engine.Env) string {
+	return filepath.Join(env.CredentialRoot, ".claude", ".credentials.json")
+}
+
+func (Provider) Locations(env engine.Env) []string {
+	return []string{credentialsPath(env)}
+}
+
 func (Provider) Discover(env engine.Env) []engine.Account {
-	path := filepath.Join(env.CredentialRoot, ".claude", ".credentials.json")
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(credentialsPath(env))
 	if err != nil {
 		return nil
 	}
@@ -39,12 +47,17 @@ func (Provider) Discover(env engine.Env) []engine.Account {
 	if err := json.Unmarshal(raw, &creds); err != nil || creds.ClaudeAiOauth.AccessToken == "" {
 		return nil
 	}
-	return []engine.Account{&account{env: env, accessToken: creds.ClaudeAiOauth.AccessToken}}
+	return []engine.Account{&account{
+		env:         env,
+		accessToken: creds.ClaudeAiOauth.AccessToken,
+		expiresAt:   time.UnixMilli(creds.ClaudeAiOauth.ExpiresAt),
+	}}
 }
 
 type account struct {
 	env         engine.Env
 	accessToken string
+	expiresAt   time.Time
 }
 
 func (a *account) ID() string { return "anthropic:claude-subscription" }
@@ -77,6 +90,11 @@ type profileResponse struct {
 }
 
 func (a *account) Fetch(ctx context.Context) (engine.Snapshot, error) {
+	// The on-disk expiry is authoritative enough to skip a doomed call;
+	// recovery happens when the owning CLI refreshes it (ADR-0004).
+	if !a.expiresAt.IsZero() && a.env.NowFunc()().After(a.expiresAt) {
+		return engine.Snapshot{}, &engine.Unavailable{Reason: engine.ReasonTokenExpired, CLI: "claude"}
+	}
 	var usage usageResponse
 	if err := a.get(ctx, "/api/oauth/usage", &usage); err != nil {
 		return engine.Snapshot{}, err
@@ -120,6 +138,9 @@ func (a *account) get(ctx context.Context, path string, out any) error {
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return &engine.Unavailable{Reason: engine.ReasonTokenExpired, CLI: "claude"}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("anthropic %s: HTTP %d", path, resp.StatusCode)
 	}

@@ -54,6 +54,28 @@ type Snapshot struct {
 	FetchedAt    time.Time
 }
 
+// Reason is a typed cause for data being unavailable — the TUI renders
+// each reason as a truthful state, never a generic error.
+type Reason string
+
+const ReasonTokenExpired Reason = "token_expired"
+
+// Unavailable is returned by Fetch when the account exists but live data
+// cannot be produced. It is a state, not a failure: tokenpoor never fixes
+// it itself (ADR-0004) — it tells the user which CLI owns the fix.
+type Unavailable struct {
+	Reason Reason
+	// CLI is the owning tool to re-auth with (e.g. "claude", "codex").
+	CLI string
+}
+
+func (u *Unavailable) Error() string {
+	if u.Reason == ReasonTokenExpired {
+		return "token expired — re-auth by running `" + u.CLI + "`"
+	}
+	return string(u.Reason)
+}
+
 // Account is a discovered credential that can be fetched.
 type Account interface {
 	// ID is stable across rescans (used to correlate panels).
@@ -65,6 +87,18 @@ type Account interface {
 // Discovery is strictly read-only (ADR-0004).
 type Provider interface {
 	Discover(env Env) []Account
+	// Locations reports the credential-store paths this provider scans,
+	// so the empty state can be self-diagnosing.
+	Locations(env Env) []string
+}
+
+// ScannedLocations lists every path Discovery looks at.
+func ScannedLocations(env Env, providers []Provider) []string {
+	var locations []string
+	for _, p := range providers {
+		locations = append(locations, p.Locations(env)...)
+	}
+	return locations
 }
 
 // Discover runs every registered provider against the environment.
