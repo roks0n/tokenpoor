@@ -4,10 +4,10 @@
 
 **Blocked by:** 02 — Walking skeleton.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Ignored account no longer renders a panel
-- [ ] Manually added credential produces a panel indistinguishable from a discovered one
-- [ ] Cadence overrides respected; defaults (10s/60s/5min) apply when absent
-- [ ] Missing or empty config file → identical behaviour to today
-- [ ] Malformed config → clear startup error naming the problem, not a crash
+- [x] Ignored account no longer renders a panel
+- [x] Manually added credential produces a panel indistinguishable from a discovered one
+- [x] Cadence overrides respected; defaults (10s/60s/5min) apply when absent
+- [x] Missing or empty config file → identical behaviour to today
+- [x] Malformed config → clear startup error naming the problem, not a crash

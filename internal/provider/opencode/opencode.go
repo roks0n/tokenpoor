@@ -30,7 +30,22 @@ type entry struct {
 }
 
 func (Provider) Discover(env engine.Env) []engine.Account {
-	raw, err := os.ReadFile(authPath(env))
+	defaultPath := authPath(env)
+	var accounts []engine.Account
+	for _, path := range engine.CredentialPaths(env, "opencode", defaultPath) {
+		id := "opencode:default"
+		if path != defaultPath {
+			id = "opencode:" + path
+		}
+		if acc := discoverOne(env, path, id); acc != nil {
+			accounts = append(accounts, acc)
+		}
+	}
+	return accounts
+}
+
+func discoverOne(env engine.Env, path, id string) engine.Account {
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil
 	}
@@ -52,7 +67,7 @@ func (Provider) Discover(env engine.Env) []engine.Account {
 	if len(products) == 0 {
 		return nil
 	}
-	return []engine.Account{&account{env: env, products: products}}
+	return &account{env: env, id: id, products: products}
 }
 
 func product(name string) engine.Product {
@@ -64,10 +79,11 @@ func product(name string) engine.Product {
 
 type account struct {
 	env      engine.Env
+	id       string
 	products []engine.Product
 }
 
-func (a *account) ID() string { return "opencode:default" }
+func (a *account) ID() string { return a.id }
 
 func (a *account) Fetch(ctx context.Context) (engine.Snapshot, error) {
 	// No endpoint to call yet: the snapshot's truth is the product list.

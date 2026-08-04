@@ -39,28 +39,39 @@ func (Provider) Locations(env engine.Env) []string {
 }
 
 func (Provider) Discover(env engine.Env) []engine.Account {
-	raw, err := os.ReadFile(credentialsPath(env))
-	if err != nil {
-		return nil
+	defaultPath := credentialsPath(env)
+	var accounts []engine.Account
+	for _, path := range engine.CredentialPaths(env, "anthropic", defaultPath) {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var creds credentialsFile
+		if err := json.Unmarshal(raw, &creds); err != nil || creds.ClaudeAiOauth.AccessToken == "" {
+			continue
+		}
+		id := "anthropic:claude-subscription"
+		if path != defaultPath {
+			id = "anthropic:" + path
+		}
+		accounts = append(accounts, &account{
+			env:         env,
+			id:          id,
+			accessToken: creds.ClaudeAiOauth.AccessToken,
+			expiresAt:   time.UnixMilli(creds.ClaudeAiOauth.ExpiresAt),
+		})
 	}
-	var creds credentialsFile
-	if err := json.Unmarshal(raw, &creds); err != nil || creds.ClaudeAiOauth.AccessToken == "" {
-		return nil
-	}
-	return []engine.Account{&account{
-		env:         env,
-		accessToken: creds.ClaudeAiOauth.AccessToken,
-		expiresAt:   time.UnixMilli(creds.ClaudeAiOauth.ExpiresAt),
-	}}
+	return accounts
 }
 
 type account struct {
 	env         engine.Env
+	id          string
 	accessToken string
 	expiresAt   time.Time
 }
 
-func (a *account) ID() string { return "anthropic:claude-subscription" }
+func (a *account) ID() string { return a.id }
 
 // Response shapes per docs/research/provider-endpoints.md (observed
 // 2026-08-04). The limits[] array is the general form; the legacy

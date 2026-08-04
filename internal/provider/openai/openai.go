@@ -37,20 +37,30 @@ type authFile struct {
 }
 
 func (Provider) Discover(env engine.Env) []engine.Account {
-	raw, err := os.ReadFile(authPath(env))
-	if err != nil {
-		return nil
+	defaultPath := authPath(env)
+	var accounts []engine.Account
+	for _, path := range engine.CredentialPaths(env, "openai", defaultPath) {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var auth authFile
+		if err := json.Unmarshal(raw, &auth); err != nil || auth.Tokens.AccessToken == "" {
+			continue
+		}
+		id := "openai:chatgpt-subscription"
+		if path != defaultPath {
+			id = "openai:" + path
+		}
+		accounts = append(accounts, &account{
+			env:         env,
+			id:          id,
+			accessToken: auth.Tokens.AccessToken,
+			accountID:   auth.Tokens.AccountID,
+			expiresAt:   jwtExpiry(auth.Tokens.AccessToken),
+		})
 	}
-	var auth authFile
-	if err := json.Unmarshal(raw, &auth); err != nil || auth.Tokens.AccessToken == "" {
-		return nil
-	}
-	return []engine.Account{&account{
-		env:         env,
-		accessToken: auth.Tokens.AccessToken,
-		accountID:   auth.Tokens.AccountID,
-		expiresAt:   jwtExpiry(auth.Tokens.AccessToken),
-	}}
+	return accounts
 }
 
 // jwtExpiry reads the exp claim from the access token's payload, locally
@@ -76,12 +86,13 @@ func jwtExpiry(token string) time.Time {
 
 type account struct {
 	env         engine.Env
+	id          string
 	accessToken string
 	accountID   string
 	expiresAt   time.Time
 }
 
-func (a *account) ID() string { return "openai:chatgpt-subscription" }
+func (a *account) ID() string { return a.id }
 
 // Response shape per the live capture in docs/research/provider-endpoints.md.
 type usageResponse struct {

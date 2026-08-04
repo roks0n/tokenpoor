@@ -25,7 +25,6 @@ const (
 	barWidth               = 20
 )
 
-
 var (
 	panelStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
@@ -48,8 +47,9 @@ type clockTickMsg time.Time
 type refreshTickMsg time.Time
 
 type Model struct {
-	env       engine.Env
-	providers []engine.Provider
+	env           engine.Env
+	providers     []engine.Provider
+	quotaInterval time.Duration
 	// snaps holds the last good Snapshot per account; errs the current
 	// fetch failure, if any. Both can be set at once: stale data plus
 	// the reason it is stale.
@@ -62,27 +62,37 @@ type Model struct {
 	width     int
 }
 
-func New(env engine.Env, providers []engine.Provider) Model {
+// Options carries config-derived overrides; zero values mean defaults.
+type Options struct {
+	QuotaInterval time.Duration
+}
+
+func New(env engine.Env, providers []engine.Provider, opts Options) Model {
+	quota := opts.QuotaInterval
+	if quota == 0 {
+		quota = quotaRefreshInterval
+	}
 	return Model{
-		env:       env,
-		providers: providers,
-		snaps:     map[string]engine.Snapshot{},
-		errs:      map[string]error{},
-		locations: engine.ScannedLocations(env, providers),
-		now:       env.NowFunc()(),
+		env:           env,
+		providers:     providers,
+		quotaInterval: quota,
+		snaps:         map[string]engine.Snapshot{},
+		errs:          map[string]error{},
+		locations:     engine.ScannedLocations(env, providers),
+		now:           env.NowFunc()(),
 	}
 }
 
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(fetchCmd(m.env, m.providers), clockTick(), refreshTick())
+	return tea.Batch(fetchCmd(m.env, m.providers, m.quotaInterval), clockTick(), refreshTick(m.quotaInterval))
 }
 
 // fetchCmd discovers accounts and fetches every snapshot off the UI
 // goroutine. Rediscovery on each cycle is deliberate: it is how a newly
 // refreshed token or credential file appears without restarting.
-func fetchCmd(env engine.Env, provs []engine.Provider) tea.Cmd {
+func fetchCmd(env engine.Env, provs []engine.Provider, timeout time.Duration) tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), quotaRefreshInterval)
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		accounts := engine.Discover(env, provs)
 		// One goroutine per account: a slow provider must never delay
@@ -106,8 +116,8 @@ func clockTick() tea.Cmd {
 	return tea.Tick(countdownTick, func(t time.Time) tea.Msg { return clockTickMsg(t) })
 }
 
-func refreshTick() tea.Cmd {
-	return tea.Tick(quotaRefreshInterval, func(t time.Time) tea.Msg { return refreshTickMsg(t) })
+func refreshTick(interval time.Duration) tea.Cmd {
+	return tea.Tick(interval, func(t time.Time) tea.Msg { return refreshTickMsg(t) })
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -123,7 +133,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = m.env.NowFunc()()
 		return m, clockTick()
 	case refreshTickMsg:
-		return m, tea.Batch(fetchCmd(m.env, m.providers), refreshTick())
+		return m, tea.Batch(fetchCmd(m.env, m.providers, m.quotaInterval), refreshTick(m.quotaInterval))
 	case snapshotsMsg:
 		m.fetched = true
 		var order []string

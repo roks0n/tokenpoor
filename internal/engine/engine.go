@@ -21,6 +21,25 @@ type Env struct {
 	OpenAIBaseURL string
 	HTTPClient    *http.Client
 	Now           func() time.Time
+	// Ignore hides discovered accounts by ID (config ignore entries).
+	Ignore []string
+	// ExtraCredentials maps provider id to manual credential file paths
+	// from the config; they behave exactly like discovered ones.
+	ExtraCredentials map[string][]string
+}
+
+// CredentialPaths is the store-scan list for one provider: its default
+// path plus any manual config entries, deduplicated.
+func CredentialPaths(env Env, providerID, defaultPath string) []string {
+	paths := []string{defaultPath}
+	seen := map[string]bool{defaultPath: true}
+	for _, p := range env.ExtraCredentials[providerID] {
+		if !seen[p] {
+			paths = append(paths, p)
+			seen[p] = true
+		}
+	}
+	return paths
 }
 
 func (e Env) Client() *http.Client {
@@ -120,11 +139,20 @@ func ScannedLocations(env Env, providers []Provider) []string {
 	return locations
 }
 
-// Discover runs every registered provider against the environment.
+// Discover runs every registered provider against the environment,
+// dropping accounts the config ignores.
 func Discover(env Env, providers []Provider) []Account {
+	ignored := map[string]bool{}
+	for _, id := range env.Ignore {
+		ignored[id] = true
+	}
 	var accounts []Account
 	for _, p := range providers {
-		accounts = append(accounts, p.Discover(env)...)
+		for _, a := range p.Discover(env) {
+			if !ignored[a.ID()] {
+				accounts = append(accounts, a)
+			}
+		}
 	}
 	return accounts
 }
