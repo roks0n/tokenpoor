@@ -18,9 +18,13 @@ import (
 
 const (
 	quotaRefreshInterval = 10 * time.Second
-	countdownTick        = time.Second
-	barWidth             = 20
+	// balanceRefreshInterval is the slower cadence for spend/balance
+	// data. Dormant until a provider reports balances (tickets 05/06).
+	balanceRefreshInterval = 60 * time.Second
+	countdownTick          = time.Second
+	barWidth               = 20
 )
+
 
 var (
 	panelStyle = lipgloss.NewStyle().
@@ -161,13 +165,20 @@ func (m Model) renderPanel(id string) string {
 		return panelStyle.Render(titleStyle.Render(id) + "\n" + errLine(err))
 	}
 
-	title := titleStyle.Render(providerTitle(snap.ProviderID) + " — " + snap.Plan)
+	heading := providerTitle(snap.ProviderID)
+	if snap.Plan != "" {
+		heading += " — " + snap.Plan
+	}
+	title := titleStyle.Render(heading)
 	if snap.AccountLabel != "" {
 		title += dimStyle.Render("  " + snap.AccountLabel)
 	}
 	lines := []string{title}
 	for _, w := range snap.Windows {
 		lines = append(lines, renderWindow(w, m.now))
+	}
+	for _, p := range snap.Products {
+		lines = append(lines, renderProduct(p, m.now))
 	}
 	if err != nil {
 		// Stale but honest: keep showing the last good data, labelled
@@ -185,6 +196,19 @@ func errLine(err error) string {
 		return unavail.Error()
 	}
 	return fmt.Sprintf("fetch failed: %v", err)
+}
+
+// renderProduct shows a product's windows, or its typed reason for
+// having none — a state, not an error.
+func renderProduct(p engine.Product, now time.Time) string {
+	if p.Unavailable != nil {
+		return fmt.Sprintf("%-20s %s", p.Name, dimStyle.Render(p.Unavailable.Error()))
+	}
+	lines := []string{p.Name}
+	for _, w := range p.Windows {
+		lines = append(lines, renderWindow(w, now))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func renderWindow(w engine.Window, now time.Time) string {

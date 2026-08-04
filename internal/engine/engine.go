@@ -53,6 +53,7 @@ type Snapshot struct {
 	AccountLabel string
 	Plan         string
 	Windows      []Window
+	Products     []Product
 	FetchedAt    time.Time
 }
 
@@ -60,7 +61,12 @@ type Snapshot struct {
 // each reason as a truthful state, never a generic error.
 type Reason string
 
-const ReasonTokenExpired Reason = "token_expired"
+const (
+	ReasonTokenExpired Reason = "token_expired"
+	// ReasonNoUsageAPI: the provider exposes no API-key-accessible usage
+	// or balance endpoint at all (e.g. opencode as of 2026-08).
+	ReasonNoUsageAPI Reason = "no_usage_api"
+)
 
 // Unavailable is returned by Fetch when the account exists but live data
 // cannot be produced. It is a state, not a failure: tokenpoor never fixes
@@ -72,10 +78,21 @@ type Unavailable struct {
 }
 
 func (u *Unavailable) Error() string {
-	if u.Reason == ReasonTokenExpired {
+	switch u.Reason {
+	case ReasonTokenExpired:
 		return "token expired — re-auth by running `" + u.CLI + "`"
+	case ReasonNoUsageAPI:
+		return "no usage API available yet"
 	}
 	return string(u.Reason)
+}
+
+// Product is one product within an account (e.g. opencode's Zen and Go).
+// It either has live data in its windows or a typed reason it doesn't.
+type Product struct {
+	Name        string
+	Windows     []Window
+	Unavailable *Unavailable
 }
 
 // Account is a discovered credential that can be fetched.

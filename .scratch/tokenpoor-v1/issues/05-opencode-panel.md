@@ -8,9 +8,9 @@ Discovery detail from research: the opencode store also duplicates the ChatGPT O
 
 **Blocked by:** 01 — Research; 02 — Walking skeleton.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Fixture opencode `auth.json` → Snapshot with the account, its products, and a typed no-usage-API unavailability reason
-- [ ] Panel renders the products and the "no usage API yet" state — not an error state
-- [ ] The duplicated ChatGPT OAuth entry in the opencode store does not create a second OpenAI panel
-- [ ] Balance/quota cadence plumbing (60s tier) exists in the module, dormant until an endpoint appears
+- [x] Fixture opencode `auth.json` → Snapshot with the account, its products, and a typed no-usage-API unavailability reason
+- [x] Panel renders the products and the "no usage API yet" state — not an error state
+- [x] The duplicated ChatGPT OAuth entry in the opencode store does not create a second OpenAI panel
+- [x] Balance/quota cadence plumbing (60s tier) exists in the module, dormant until an endpoint appears
