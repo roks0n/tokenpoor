@@ -1,0 +1,3 @@
+# Credential stores are strictly read-only
+
+tokenpoor never writes to another app's credential store and never spends a refresh token. If a discovered OAuth access token (e.g. in `~/.claude/.credentials.json` or `~/.codex/auth.json`) is expired, the provider panel shows "token expired — re-auth with the owning CLI" and recovers on a later scan. We rejected refreshing tokens ourselves: providers may rotate refresh tokens on use, so a bug in write-back could log the user out of Claude Code or Codex — a passive monitor must never be able to break the tools it watches. The only file tokenpoor ever writes is its own config.

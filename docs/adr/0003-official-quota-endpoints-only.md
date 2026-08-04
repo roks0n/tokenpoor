@@ -1,0 +1,3 @@
+# Render only provider-reported quota, never estimates
+
+tokenpoor displays only what provider endpoints officially assert: limit windows with % used and reset timestamps (the zai-usage-resets model). We rejected the Claude-Code-Usage-Monitor approach of parsing local JSONL logs and estimating limits/burn-rate/forecasts — that estimation layer exists because it predates official usage endpoints, and it drags in history storage, provenance labels, and a class of wrong-number bugs. Consequence: no burn-rate or prediction features unless this ADR is revisited (which would also revisit statelessness).

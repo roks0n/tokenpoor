@@ -1,0 +1,3 @@
+# Discovery-first credential detection
+
+tokenpoor does not ask the user to configure accounts. On startup it scans well-known credential stores (CLI auth files such as `~/.claude/.credentials.json`, `~/.codex/auth.json`, `~/.local/share/opencode/auth.json`, and common env vars like `ANTHROPIC_API_KEY`) and tracks every credential it finds automatically. A config file exists only as an override: to ignore a discovered credential or to add one discovery can't see (e.g. keys held in a password manager or OS keychain). We rejected manual account configuration because the tool's value is a zero-setup, always-complete picture.
