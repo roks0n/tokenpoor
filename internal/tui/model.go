@@ -222,6 +222,10 @@ func errLine(err error) string {
 	if errors.As(err, &unavail) {
 		return unavail.Error()
 	}
+	var limited *engine.RateLimited
+	if errors.As(err, &limited) {
+		return limited.Error()
+	}
 	return fmt.Sprintf("fetch failed: %v", err)
 }
 

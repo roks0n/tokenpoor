@@ -139,6 +139,14 @@ func (a *account) get(ctx context.Context, path string, out any) error {
 	if base == "" {
 		base = defaultBaseURL
 	}
+	// These OAuth endpoints throttle; a 429 puts the origin+path into a
+	// cooldown so we stop hammering on the next 10s tick (ADR: undocumented,
+	// unstable endpoints — be a polite client). Keyed by origin so tests
+	// on distinct servers, and distinct real origins, stay isolated.
+	gate := base + path
+	if until, blocked := engine.RateLimitedUntil(a.env, gate); blocked {
+		return &engine.RateLimited{Endpoint: "anthropic " + path, RetryAt: until}
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
 	if err != nil {
 		return err
@@ -153,9 +161,14 @@ func (a *account) get(ctx context.Context, path string, out any) error {
 	if resp.StatusCode == http.StatusUnauthorized {
 		return &engine.Unavailable{Reason: engine.ReasonTokenExpired, CLI: "claude"}
 	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		retryAt := engine.NoteRateLimit(a.env, gate, engine.ParseRetryAfter(resp.Header, a.env.NowFunc()()))
+		return &engine.RateLimited{Endpoint: "anthropic " + path, RetryAt: retryAt}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("anthropic %s: HTTP %d", path, resp.StatusCode)
 	}
+	engine.ClearRateLimit(gate)
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
