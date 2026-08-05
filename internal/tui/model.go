@@ -126,6 +126,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "q", "ctrl+c":
 			return m, tea.Quit
+		case "r":
+			// Force everything now: rescan (fetchCmd rediscovers) + refetch.
+			return m, fetchCmd(m.env, m.providers, m.quotaInterval)
 		}
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -162,7 +165,7 @@ func (m Model) View() string {
 	for _, id := range m.order {
 		panels = append(panels, m.renderPanel(id))
 	}
-	footer := dimStyle.Render("q quit")
+	footer := dimStyle.Render("r refresh · q quit")
 	return strings.Join(panels, "\n") + "\n" + footer + "\n"
 }
 

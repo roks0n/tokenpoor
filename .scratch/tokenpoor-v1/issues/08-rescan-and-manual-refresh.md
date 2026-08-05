@@ -4,9 +4,9 @@
 
 **Blocked by:** 03 — Honest failure states.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Replacing an expired fixture token with a fresh one → panel recovers on next rescan without restart
-- [ ] Adding a new credential file/env source → new panel appears within a rescan cycle
-- [ ] `r` triggers immediate rescan + refetch of quota and balances
-- [ ] Rescan stays read-only on all credential stores (ADR-0004)
+- [x] Replacing an expired fixture token with a fresh one → panel recovers on next rescan without restart
+- [x] Adding a new credential file/env source → new panel appears within a rescan cycle
+- [x] `r` triggers immediate rescan + refetch of quota and balances
+- [x] Rescan stays read-only on all credential stores (ADR-0004)
