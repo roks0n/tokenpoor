@@ -32,6 +32,7 @@ func main() {
 		CredentialRoot:   home,
 		Ignore:           cfg.Ignore,
 		ExtraCredentials: cfg.ExtraCredentials(),
+		BalanceRefresh:   cfg.BalanceInterval(),
 	}
 	opts := tui.Options{QuotaInterval: cfg.QuotaInterval()}
 	p := tea.NewProgram(tui.New(env, providers.All(), opts), tea.WithAltScreen())

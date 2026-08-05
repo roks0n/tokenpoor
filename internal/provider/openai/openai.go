@@ -147,6 +147,7 @@ func (a *account) Fetch(ctx context.Context) (engine.Snapshot, error) {
 		ProviderID:   "openai",
 		AccountLabel: usage.Email,
 		Plan:         planName(usage.PlanType),
+		Spend:        a.spend(ctx),
 		FetchedAt:    a.env.NowFunc()(),
 	}
 	for _, w := range []*window{usage.RateLimit.PrimaryWindow, usage.RateLimit.SecondaryWindow} {

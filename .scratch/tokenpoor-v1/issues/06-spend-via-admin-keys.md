@@ -4,9 +4,9 @@
 
 **Blocked by:** 02 — Walking skeleton; 04 — OpenAI/Codex panel.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Prefix classification covers documented key formats; ambiguous keys are probed exactly once at discovery
-- [ ] Probe 200 → Spend renders; 401/403 → typed unavailable reason, no retry storm
-- [ ] Month-to-date Spend shown for both platforms with working admin keys, at 60s cadence
-- [ ] A regular `ANTHROPIC_API_KEY` alone never lights up Spend
+- [x] Prefix classification covers documented key formats; ambiguous keys are probed exactly once at discovery
+- [x] Probe 200 → Spend renders; 401/403 → typed unavailable reason, no retry storm
+- [x] Month-to-date Spend shown for both platforms with working admin keys, at 60s cadence
+- [x] A regular `ANTHROPIC_API_KEY` alone never lights up Spend

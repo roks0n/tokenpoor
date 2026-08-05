@@ -193,6 +193,13 @@ func (m Model) renderPanel(id string) string {
 	for _, p := range snap.Products {
 		lines = append(lines, renderProduct(p, m.now))
 	}
+	if s := snap.Spend; s != nil {
+		if s.Unavailable != nil {
+			lines = append(lines, fmt.Sprintf("%-20s %s", "API spend (month)", dimStyle.Render("unavailable — "+s.Unavailable.Error())))
+		} else {
+			lines = append(lines, fmt.Sprintf("%-20s %.2f %s", "API spend (month)", s.MonthToDate.Amount, s.MonthToDate.Currency))
+		}
+	}
 	if err != nil {
 		// Stale but honest: keep showing the last good data, labelled
 		// with when it was fetched and why it stopped updating.

@@ -6,6 +6,7 @@ package engine
 import (
 	"context"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -19,8 +20,16 @@ type Env struct {
 	AnthropicBaseURL string
 	// OpenAIBaseURL overrides the Codex backend origin when non-empty.
 	OpenAIBaseURL string
-	HTTPClient    *http.Client
-	Now           func() time.Time
+	// OpenAIPlatformBaseURL overrides api.openai.com (admin billing API)
+	// when non-empty — a different origin from the Codex backend.
+	OpenAIPlatformBaseURL string
+	HTTPClient            *http.Client
+	Now                   func() time.Time
+	// Getenv is injectable env-var lookup (admin key discovery).
+	Getenv func(string) string
+	// BalanceRefresh is the slow cadence for spend/balance fetches;
+	// zero means the 60s default.
+	BalanceRefresh time.Duration
 	// Ignore hides discovered accounts by ID (config ignore entries).
 	Ignore []string
 	// ExtraCredentials maps provider id to manual credential file paths
@@ -56,6 +65,20 @@ func (e Env) NowFunc() func() time.Time {
 	return time.Now
 }
 
+func (e Env) GetenvFunc() func(string) string {
+	if e.Getenv != nil {
+		return e.Getenv
+	}
+	return os.Getenv
+}
+
+func (e Env) BalanceRefreshInterval() time.Duration {
+	if e.BalanceRefresh == 0 {
+		return 60 * time.Second
+	}
+	return e.BalanceRefresh
+}
+
 // Window is one provider-reported limit window. Only official numbers,
 // never estimates (ADR-0003).
 type Window struct {
@@ -73,6 +96,7 @@ type Snapshot struct {
 	Plan         string
 	Windows      []Window
 	Products     []Product
+	Spend        *SpendStatus
 	FetchedAt    time.Time
 }
 
@@ -85,6 +109,13 @@ const (
 	// ReasonNoUsageAPI: the provider exposes no API-key-accessible usage
 	// or balance endpoint at all (e.g. opencode as of 2026-08).
 	ReasonNoUsageAPI Reason = "no_usage_api"
+	// ReasonNoAdminKey: spend needs an org admin key and none was found.
+	ReasonNoAdminKey Reason = "no_admin_key"
+	// ReasonKeyNotAdmin: a candidate key was probed once and rejected.
+	ReasonKeyNotAdmin Reason = "key_not_admin"
+	// ReasonSpendFetchFailed: the billing endpoint errored and no prior
+	// spend value exists to keep showing.
+	ReasonSpendFetchFailed Reason = "spend_fetch_failed"
 )
 
 // Unavailable is returned by Fetch when the account exists but live data
@@ -102,8 +133,27 @@ func (u *Unavailable) Error() string {
 		return "token expired — re-auth by running `" + u.CLI + "`"
 	case ReasonNoUsageAPI:
 		return "no usage API available yet"
+	case ReasonNoAdminKey:
+		return "no admin key found"
+	case ReasonKeyNotAdmin:
+		return "key lacks admin access"
+	case ReasonSpendFetchFailed:
+		return "spend fetch failed"
 	}
 	return string(u.Reason)
+}
+
+// Money is an amount as the provider reported it (ADR-0003).
+type Money struct {
+	Amount   float64
+	Currency string
+}
+
+// SpendStatus is month-to-date API spend, or the typed reason it can't
+// be shown. Spend = real money only (see CONTEXT.md).
+type SpendStatus struct {
+	MonthToDate Money
+	Unavailable *Unavailable
 }
 
 // Product is one product within an account (e.g. opencode's Zen and Go).

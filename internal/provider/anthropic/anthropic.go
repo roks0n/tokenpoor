@@ -119,6 +119,7 @@ func (a *account) Fetch(ctx context.Context) (engine.Snapshot, error) {
 		ProviderID:   "anthropic",
 		AccountLabel: profile.Account.Email,
 		Plan:         planName(profile.Organization.RateLimitTier),
+		Spend:        a.spend(ctx),
 		FetchedAt:    a.env.NowFunc()(),
 	}
 	for _, l := range usage.Limits {
