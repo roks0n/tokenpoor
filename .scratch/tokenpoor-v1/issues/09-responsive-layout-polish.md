@@ -4,9 +4,9 @@
 
 **Blocked by:** 04 — OpenAI/Codex panel; 05 — opencode panel.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] All panels legible at ~60-column width; no wrapped garbage
-- [ ] Live resize reflows without artifacts
-- [ ] Help footer lists keybindings
-- [ ] Wide terminals use the space (side-by-side panels)
+- [x] All panels legible at ~60-column width; no wrapped garbage
+- [x] Live resize reflows without artifacts
+- [x] Help footer lists keybindings
+- [x] Wide terminals use the space (side-by-side panels)

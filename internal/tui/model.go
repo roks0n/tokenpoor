@@ -165,8 +165,14 @@ func (m Model) View() string {
 	for _, id := range m.order {
 		panels = append(panels, m.renderPanel(id))
 	}
+	per := panelsPerRow(m.width)
+	var rows []string
+	for start := 0; start < len(panels); start += per {
+		end := min(start+per, len(panels))
+		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, panels[start:end]...))
+	}
 	footer := dimStyle.Render("r refresh · q quit")
-	return strings.Join(panels, "\n") + "\n" + footer + "\n"
+	return strings.Join(rows, "\n") + "\n" + footer + "\n"
 }
 
 func (m Model) renderPanel(id string) string {
@@ -186,12 +192,13 @@ func (m Model) renderPanel(id string) string {
 	if snap.AccountLabel != "" {
 		title += dimStyle.Render("  " + snap.AccountLabel)
 	}
+	compact := compactMode(m.width)
 	lines := []string{title}
 	for _, w := range snap.Windows {
-		lines = append(lines, renderWindow(w, m.now))
+		lines = append(lines, renderWindow(w, m.now, compact))
 	}
 	for _, p := range snap.Products {
-		lines = append(lines, renderProduct(p, m.now))
+		lines = append(lines, renderProduct(p, m.now, compact))
 	}
 	if s := snap.Spend; s != nil {
 		if s.Unavailable != nil {
@@ -220,23 +227,42 @@ func errLine(err error) string {
 
 // renderProduct shows a product's windows, or its typed reason for
 // having none — a state, not an error.
-func renderProduct(p engine.Product, now time.Time) string {
+func renderProduct(p engine.Product, now time.Time, compact bool) string {
 	if p.Unavailable != nil {
 		return fmt.Sprintf("%-20s %s", p.Name, dimStyle.Render(p.Unavailable.Error()))
 	}
 	lines := []string{p.Name}
 	for _, w := range p.Windows {
-		lines = append(lines, renderWindow(w, now))
+		lines = append(lines, renderWindow(w, now, compact))
 	}
 	return strings.Join(lines, "\n")
 }
 
-func renderWindow(w engine.Window, now time.Time) string {
+func renderWindow(w engine.Window, now time.Time, compact bool) string {
 	reset := Countdown(w.ResetsAt, now)
 	if reset != "" {
 		reset = "resets " + reset
 	}
+	if compact {
+		return fmt.Sprintf("%-12.12s %s %3.0f%% %s", w.Label, Bar(w.Percent, 10), w.Percent, dimStyle.Render(reset))
+	}
 	return fmt.Sprintf("%-20s %s %3.0f%%  %s", w.Label, Bar(w.Percent, barWidth), w.Percent, dimStyle.Render(reset))
+}
+
+// panelsPerRow: side-by-side panels only when the terminal is wide
+// enough for whole panels (~70 cells each); otherwise stack.
+func panelsPerRow(width int) int {
+	n := width / 70
+	if n < 1 {
+		return 1
+	}
+	return n
+}
+
+// compactMode shrinks labels and bars instead of letting narrow
+// terminals wrap lines into garbage. Unknown width keeps full layout.
+func compactMode(width int) bool {
+	return width > 0 && width < 70
 }
 
 func providerTitle(id string) string {
