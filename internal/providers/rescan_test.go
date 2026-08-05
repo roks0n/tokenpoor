@@ -27,7 +27,7 @@ func TestExpiredTokenRecoversAfterOwningCLIRefreshesIt(t *testing.T) {
 	defer server.Close()
 
 	root := t.TempDir()
-	env := engine.Env{CredentialRoot: root, AnthropicBaseURL: server.URL, Now: func() time.Time { return now }}
+	env := engine.Env{CredentialRoot: root, AnthropicBaseURL: server.URL, Now: func() time.Time { return now }, Getenv: func(string) string { return "" }}
 
 	// Cycle 1: the stored token is expired.
 	writeClaudeCredentials(t, root, "sk-ant-oat-STALE", now.Add(-time.Hour))

@@ -72,6 +72,7 @@ func TestAnthropicAccountSnapshotFromFixtures(t *testing.T) {
 		CredentialRoot:   root,
 		AnthropicBaseURL: server.URL,
 		Now:              func() time.Time { return now },
+		Getenv:           func(string) string { return "" },
 	}
 
 	accounts := engine.Discover(env, providers.All())

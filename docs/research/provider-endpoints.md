@@ -146,3 +146,5 @@ Docs: https://platform.openai.com/docs/api-reference/usage (Costs endpoint). End
 | `sk-…` (67 chars, opencode store) | opencode Zen/Go key | no endpoint today |
 
 Prefixes are self-describing enough that the admin probe is only needed for ambiguity; a probe = one GET to the respective cost endpoint (200 ⇒ admin, 401/403 ⇒ not).
+
+**Live verification 2026-08-05** (real admin keys, org spend $0): both endpoints returned HTTP 200 with the expected structures. Anthropic `cost_report` buckets are **per-day and paginated** (`has_more`/`next_page` — a month spans pages; the provider module follows them). OpenAI `costs` with `limit=31` covers a month in one page. Amount-field parsing (`amount` decimal string for Anthropic, `amount.value` for OpenAI) is still unverified against a non-zero month; observed key prefixes: `sk-ant-admin01…`, `sk-admin-…`.

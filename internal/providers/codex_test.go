@@ -78,7 +78,7 @@ func TestCodexAccountSnapshotFromFixtures(t *testing.T) {
 	token := fakeJWT(t, now.Add(4*time.Hour))
 	writeCodexAuth(t, root, token, "acc-123")
 
-	env := engine.Env{CredentialRoot: root, OpenAIBaseURL: server.URL, Now: func() time.Time { return now }}
+	env := engine.Env{CredentialRoot: root, OpenAIBaseURL: server.URL, Now: func() time.Time { return now }, Getenv: func(string) string { return "" }}
 	snap, err := discoverOne(t, env).Fetch(context.Background())
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)

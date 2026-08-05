@@ -47,6 +47,7 @@ func TestManualCredentialsPathBehavesLikeDiscovered(t *testing.T) {
 		CredentialRoot:   t.TempDir(), // empty: nothing auto-discoverable
 		AnthropicBaseURL: server.URL,
 		Now:              func() time.Time { return now },
+		Getenv:           func(string) string { return "" },
 		ExtraCredentials: map[string][]string{"anthropic": {manualPath}},
 	}
 	accounts := engine.Discover(env, providers.All())

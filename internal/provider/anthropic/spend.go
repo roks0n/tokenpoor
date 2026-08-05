@@ -33,8 +33,9 @@ func (a *account) spend(ctx context.Context) *engine.SpendStatus {
 	})
 }
 
-// Belief-based shape per official Admin API docs; not yet verified
-// against a live admin key.
+// Shape verified against the live endpoint 2026-08-04: per-day buckets,
+// paginated via has_more/next_page. Amounts unverified against a
+// non-zero month so far (org spend was 0 at verification time).
 type costResponse struct {
 	Data []struct {
 		Results []struct {
@@ -42,46 +43,65 @@ type costResponse struct {
 			Amount   string `json:"amount"`
 		} `json:"results"`
 	} `json:"data"`
+	HasMore  bool   `json:"has_more"`
+	NextPage string `json:"next_page"`
 }
 
 func (a *account) fetchCost(ctx context.Context, base, key string) (engine.SpendStatus, bool, error) {
 	now := a.env.NowFunc()()
 	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).Format(time.RFC3339)
-	url := base + "/v1/organizations/cost_report?starting_at=" + monthStart
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return engine.SpendStatus{}, false, err
-	}
-	req.Header.Set("x-api-key", key)
-	req.Header.Set("anthropic-version", "2023-06-01")
-	resp, err := a.env.Client().Do(req)
-	if err != nil {
-		return engine.SpendStatus{}, false, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		// The probe: rejected once is rejected forever for this key.
-		return engine.SpendStatus{Unavailable: &engine.Unavailable{Reason: engine.ReasonKeyNotAdmin}}, true, nil
-	}
-	if resp.StatusCode != http.StatusOK {
-		return engine.SpendStatus{}, false, fmt.Errorf("anthropic cost_report: HTTP %d", resp.StatusCode)
-	}
-	var cost costResponse
-	if err := json.NewDecoder(resp.Body).Decode(&cost); err != nil {
-		return engine.SpendStatus{}, false, err
-	}
+	baseURL := base + "/v1/organizations/cost_report?starting_at=" + monthStart
+
 	total := engine.Money{Currency: "USD"}
-	for _, bucket := range cost.Data {
-		for _, r := range bucket.Results {
-			amount, err := strconv.ParseFloat(r.Amount, 64)
-			if err != nil {
-				return engine.SpendStatus{}, false, fmt.Errorf("anthropic cost_report: bad amount %q", r.Amount)
-			}
-			total.Amount += amount
-			if r.Currency != "" {
-				total.Currency = strings.ToUpper(r.Currency)
+	page := ""
+	// A month of per-day buckets spans multiple pages; 40 caps a runaway
+	// server well above the 31 pages a month could legitimately need.
+	for range 40 {
+		url := baseURL
+		if page != "" {
+			url += "&page=" + page
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return engine.SpendStatus{}, false, err
+		}
+		req.Header.Set("x-api-key", key)
+		req.Header.Set("anthropic-version", "2023-06-01")
+		resp, err := a.env.Client().Do(req)
+		if err != nil {
+			return engine.SpendStatus{}, false, err
+		}
+		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+			resp.Body.Close()
+			// The probe: rejected once is rejected forever for this key.
+			return engine.SpendStatus{Unavailable: &engine.Unavailable{Reason: engine.ReasonKeyNotAdmin}}, true, nil
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return engine.SpendStatus{}, false, fmt.Errorf("anthropic cost_report: HTTP %d", resp.StatusCode)
+		}
+		var cost costResponse
+		err = json.NewDecoder(resp.Body).Decode(&cost)
+		resp.Body.Close()
+		if err != nil {
+			return engine.SpendStatus{}, false, err
+		}
+		for _, bucket := range cost.Data {
+			for _, r := range bucket.Results {
+				amount, err := strconv.ParseFloat(r.Amount, 64)
+				if err != nil {
+					return engine.SpendStatus{}, false, fmt.Errorf("anthropic cost_report: bad amount %q", r.Amount)
+				}
+				total.Amount += amount
+				if r.Currency != "" {
+					total.Currency = strings.ToUpper(r.Currency)
+				}
 			}
 		}
+		if !cost.HasMore || cost.NextPage == "" {
+			return engine.SpendStatus{MonthToDate: total}, false, nil
+		}
+		page = cost.NextPage
 	}
-	return engine.SpendStatus{MonthToDate: total}, false, nil
+	return engine.SpendStatus{}, false, fmt.Errorf("anthropic cost_report: pagination did not terminate")
 }
