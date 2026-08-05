@@ -116,6 +116,7 @@ Top-level keys are provider ids; entries are `type: "api"` (key) or `type: "oaut
 - The Zen gateway exposes only inference + model routes: `zen/v1/{chat,messages.ts,models.ts,models/,responses.ts}` (repo anomalyco/opencode, `packages/console/app/src/routes/zen/`, branch dev, 2026-08-04). No usage, balance, or credits route.
 - Probed with the real key on 2026-08-04: `zen/v1/usage`, `zen/v1/balance`, `zen/v1/credits`, `zen/go/v1/usage`, `api/usage`, `api/balance`, `api/workspace` → all HTTP 404.
 - The console's Go/usage pages (`packages/console/app/src/routes/workspace/[id]/usage/…`, `…/go/…`) are SolidStart server functions behind browser session cookies — not callable with the API key.
+- Confirmed at source level 2026-08-05: the Go page's rolling/weekly/monthly numbers come from `queryLiteSubscription` (`workspace/[id]/go/lite-section.tsx`) — `"use server"` + `withActor`, reading `LiteTable.rollingUsage/weeklyUsage/monthlyUsage` and shaping them via `Subscription.analyzeRollingUsage/analyzeWeeklyUsage/analyzeMonthlyUsage`. Server-function RPC ids are build artifacts (unstable across deploys) and the auth is the browser session cookie, so tokenpoor cannot and should not call it (ADR-0003/0004). Unblocks when opencode ships an API-key-authenticated usage route (e.g. `GET /zen/go/v1/usage`).
 
 **Consequence:** ticket 05 as specced (Go windows + Zen balance) cannot be built today. The opencode panel can show discovery/auth presence and products only, with a typed "no usage API available" state, until opencode ships an endpoint.
 

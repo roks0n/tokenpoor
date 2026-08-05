@@ -1,7 +1,17 @@
-// Package opencode reads opencode's credential store. As of 2026-08
-// opencode exposes no API-key-accessible usage or balance endpoint
-// (docs/research/provider-endpoints.md), so both products report a typed
-// no-usage-API state; the seam is ready for the day an endpoint ships.
+// Package opencode reads opencode's credential store.
+//
+// TODO(upstream): both products report "no usage API available yet"
+// because, as of 2026-08, opencode has no API-key-accessible usage or
+// balance endpoint. The console's Go page (rolling/weekly/monthly
+// usage) is fed by a cookie-authenticated SolidStart server function
+// ("use server" + withActor reading LiteTable usage rows) — wrong
+// credential (browser session, not the auth.json API key) and not a
+// stable API (server-function RPC ids change per deploy). Scraping it
+// would break ADR-0003/0004. Unblocks when opencode ships something
+// like `GET /zen/go/v1/usage` authenticated by the API key (z.ai's
+// /api/monitor/usage/quota/limit is the precedent); then implement
+// Fetch here and delete this note. Details:
+// docs/research/provider-endpoints.md.
 package opencode
 
 import (
