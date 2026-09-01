@@ -275,6 +275,8 @@ func providerTitle(id string) string {
 		return "Anthropic"
 	case "openai":
 		return "OpenAI"
+	case "zai":
+		return "Z.AI"
 	}
 	return id
 }

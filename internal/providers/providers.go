@@ -7,6 +7,7 @@ import (
 	"github.com/roks0n/tokenpoor/internal/provider/anthropic"
 	"github.com/roks0n/tokenpoor/internal/provider/openai"
 	"github.com/roks0n/tokenpoor/internal/provider/opencode"
+	"github.com/roks0n/tokenpoor/internal/provider/zai"
 )
 
 func All() []engine.Provider {
@@ -14,5 +15,6 @@ func All() []engine.Provider {
 		anthropic.Provider{},
 		openai.Provider{},
 		opencode.Provider{},
+		zai.Provider{},
 	}
 }

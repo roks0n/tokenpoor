@@ -23,9 +23,11 @@ type Env struct {
 	// OpenAIPlatformBaseURL overrides api.openai.com (admin billing API)
 	// when non-empty — a different origin from the Codex backend.
 	OpenAIPlatformBaseURL string
-	HTTPClient            *http.Client
-	Now                   func() time.Time
-	// Getenv is injectable env-var lookup (admin key discovery).
+	// ZAIBaseURL overrides api.z.ai when non-empty.
+	ZAIBaseURL string
+	HTTPClient *http.Client
+	Now        func() time.Time
+	// Getenv is injectable env-var lookup for key discovery.
 	Getenv func(string) string
 	// BalanceRefresh is the slow cadence for spend/balance fetches;
 	// zero means the 60s default.
@@ -109,6 +111,8 @@ const (
 	// ReasonNoUsageAPI: the provider exposes no API-key-accessible usage
 	// or balance endpoint at all (e.g. opencode as of 2026-08).
 	ReasonNoUsageAPI Reason = "no_usage_api"
+	// ReasonNoPlanQuota: the key has no Coding Plan quota response.
+	ReasonNoPlanQuota Reason = "no_plan_quota"
 	// ReasonNoAdminKey: spend needs an org admin key and none was found.
 	ReasonNoAdminKey Reason = "no_admin_key"
 	// ReasonKeyNotAdmin: a candidate key was probed once and rejected.
@@ -133,6 +137,8 @@ func (u *Unavailable) Error() string {
 		return "token expired — re-auth by running `" + u.CLI + "`"
 	case ReasonNoUsageAPI:
 		return "no usage API available yet"
+	case ReasonNoPlanQuota:
+		return "no Coding Plan quota found for this API key"
 	case ReasonNoAdminKey:
 		return "no admin key found"
 	case ReasonKeyNotAdmin:

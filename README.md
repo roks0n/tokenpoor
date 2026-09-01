@@ -15,6 +15,7 @@ writes to or refreshes anyone else's credentials.
 | Anthropic (Claude subscription) | `.claude/.credentials.json` | `claude` |
 | OpenAI (Codex) | `.codex/auth.json` | `codex` |
 | opencode | `.local/share/opencode/auth.json` | `opencode` |
+| Z.AI | `ZAI_API_KEY` or `Z_AI_API_KEY` environment variable | Z.AI API console |
 
 Everything found is tracked automatically; there is no onboarding step.
 A panel shows each account's plan, its rate-limit windows with reset
@@ -29,7 +30,8 @@ It needs an **org admin key**, supplied via environment variable:
 - OpenAI: `OPENAI_ADMIN_KEY`
 
 Without one, the panel says so rather than guessing. opencode exposes no
-usage API and is shown as such.
+usage API and is shown as such. Z.AI quota tracking currently supports
+Coding Plan keys; export one as `ZAI_API_KEY` before starting tokenpoor.
 
 ## Install
 
