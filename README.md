@@ -13,6 +13,7 @@ writes to or refreshes anyone else's credentials.
 | Provider | Credential store (under `$HOME`) | Written by |
 | --- | --- | --- |
 | Anthropic (Claude subscription) | `.claude/.credentials.json` | `claude` |
+| Antigravity | `.gemini/antigravity` or `.gemini/antigravity-cli` (`agy -p /usage` or local IDE language server) | Antigravity IDE / App / `agy` |
 | OpenAI (Codex) | `.codex/auth.json` | `codex` |
 | OpenCode (Go and Zen) | `.local/share/opencode/auth.json` or the [environment variables below](#opencode) | `opencode` |
 | Z.AI | `ZAI_API_KEY` or `Z_AI_API_KEY` environment variable | Z.AI API console |

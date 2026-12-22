@@ -41,7 +41,7 @@ func EmptyState(locations []string) string {
 	for _, l := range locations {
 		b.WriteString("  · " + l + "\n")
 	}
-	b.WriteString("\nlog in with a supported CLI (claude, codex, opencode), or export ZAI_API_KEY")
+	b.WriteString("\nlog in with a supported CLI (claude, codex, opencode, agy), or export ZAI_API_KEY")
 	return b.String()
 }
 

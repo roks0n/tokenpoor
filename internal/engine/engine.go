@@ -27,8 +27,11 @@ type Env struct {
 	OpenCodeBaseURL string
 	// ZAIBaseURL overrides api.z.ai when non-empty.
 	ZAIBaseURL string
-	HTTPClient *http.Client
-	Now        func() time.Time
+	// AntigravityBaseURL overrides local Antigravity language server
+	// discovery when non-empty.
+	AntigravityBaseURL string
+	HTTPClient         *http.Client
+	Now                func() time.Time
 	// Getenv is injectable env-var lookup for key discovery.
 	Getenv func(string) string
 	// BalanceRefresh is the slow cadence for spend/balance fetches;
@@ -124,6 +127,9 @@ const (
 	// ReasonSpendFetchFailed: the billing endpoint errored and no prior
 	// spend value exists to keep showing.
 	ReasonSpendFetchFailed Reason = "spend_fetch_failed"
+	// ReasonNotRunning: the provider reports quota through a local app or
+	// daemon that is not currently running (e.g. Antigravity).
+	ReasonNotRunning Reason = "not_running"
 )
 
 // Unavailable is returned by Fetch when the account exists but live data
@@ -155,6 +161,11 @@ func (u *Unavailable) Error() string {
 		return "key lacks admin access"
 	case ReasonSpendFetchFailed:
 		return "spend fetch failed"
+	case ReasonNotRunning:
+		if u.CLI != "" {
+			return "not running — open the app or run `" + u.CLI + "`"
+		}
+		return "not running"
 	}
 	return string(u.Reason)
 }

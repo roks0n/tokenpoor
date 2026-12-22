@@ -5,7 +5,7 @@ A TUI that tracks LLM subscriptions and API keys across providers: session/rate-
 ## Language
 
 **Provider**:
-An LLM vendor integrated behind the common provider interface (auth check, rate-limit status, usage, spend). Supported providers are Anthropic, OpenAI, opencode, and Z.AI; others are added as new provider modules. A provider may expose several products (e.g. opencode's Zen prepaid credits and Go subscription) in one panel.
+An LLM vendor integrated behind the common provider interface (auth check, rate-limit status, usage, spend). Supported providers are Anthropic, Antigravity, OpenAI, opencode, and Z.AI; others are added as new provider modules. A provider may expose several products (e.g. opencode's Zen prepaid credits and Go subscription) in one panel.
 _Avoid_: vendor, service, platform
 
 **Discovery**:

@@ -5,6 +5,7 @@ package providers
 import (
 	"github.com/roks0n/tokenpoor/internal/engine"
 	"github.com/roks0n/tokenpoor/internal/provider/anthropic"
+	"github.com/roks0n/tokenpoor/internal/provider/antigravity"
 	"github.com/roks0n/tokenpoor/internal/provider/openai"
 	"github.com/roks0n/tokenpoor/internal/provider/opencode"
 	"github.com/roks0n/tokenpoor/internal/provider/zai"
@@ -13,6 +14,7 @@ import (
 func All() []engine.Provider {
 	return []engine.Provider{
 		anthropic.Provider{},
+		antigravity.Provider{},
 		openai.Provider{},
 		opencode.Provider{},
 		zai.Provider{},

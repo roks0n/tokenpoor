@@ -301,6 +301,8 @@ func providerTitle(id string) string {
 	switch id {
 	case "anthropic":
 		return "Anthropic"
+	case "antigravity":
+		return "Antigravity"
 	case "openai":
 		return "OpenAI"
 	case "opencode":
