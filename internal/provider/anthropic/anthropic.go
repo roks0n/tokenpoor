@@ -140,7 +140,7 @@ func (a *account) get(ctx context.Context, path string, out any) error {
 		base = defaultBaseURL
 	}
 	// These OAuth endpoints throttle; a 429 puts the origin+path into a
-	// cooldown so we stop hammering on the next 10s tick (ADR: undocumented,
+	// cooldown so we stop hammering on the next tick (ADR: undocumented,
 	// unstable endpoints — be a polite client). Keyed by origin so tests
 	// on distinct servers, and distinct real origins, stay isolated.
 	gate := base + path

@@ -13,16 +13,14 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/roks0n/tokenpoor/internal/config"
 	"github.com/roks0n/tokenpoor/internal/engine"
 )
 
 const (
-	quotaRefreshInterval = 10 * time.Second
-	// balanceRefreshInterval is the slower cadence for spend/balance
-	// data. Dormant until a provider reports balances (tickets 05/06).
-	balanceRefreshInterval = 60 * time.Second
-	countdownTick          = time.Second
-	barWidth               = 20
+	fetchTimeout  = 10 * time.Second
+	countdownTick = time.Second
+	barWidth      = 20
 )
 
 var (
@@ -70,7 +68,7 @@ type Options struct {
 func New(env engine.Env, providers []engine.Provider, opts Options) Model {
 	quota := opts.QuotaInterval
 	if quota == 0 {
-		quota = quotaRefreshInterval
+		quota = config.DefaultQuotaInterval
 	}
 	return Model{
 		env:           env,
@@ -90,9 +88,9 @@ func (m Model) Init() tea.Cmd {
 // fetchCmd discovers accounts and fetches every snapshot off the UI
 // goroutine. Rediscovery on each cycle is deliberate: it is how a newly
 // refreshed token or credential file appears without restarting.
-func fetchCmd(env engine.Env, provs []engine.Provider, timeout time.Duration) tea.Cmd {
+func fetchCmd(env engine.Env, provs []engine.Provider, interval time.Duration) tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		ctx, cancel := context.WithTimeout(context.Background(), min(interval, fetchTimeout))
 		defer cancel()
 		accounts := engine.Discover(env, provs)
 		// One goroutine per account: a slow provider must never delay
@@ -143,6 +141,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for _, r := range msg {
 			order = append(order, r.id)
 			if r.err == nil {
+				keepStaleWindows(r.snap.Products, m.snaps[r.id].Products)
 				m.snaps[r.id] = r.snap
 				delete(m.errs, r.id)
 			} else {
@@ -152,6 +151,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.order = order
 	}
 	return m, nil
+}
+
+// A transient error on one product must not freeze its siblings. Drop old
+// windows on an explicit access denial, or when the product disappears.
+func keepStaleWindows(current, previous []engine.Product) {
+	for i, p := range current {
+		var unavailable *engine.Unavailable
+		if p.Err == nil || errors.As(p.Err, &unavailable) {
+			continue
+		}
+		for _, old := range previous {
+			if old.Name == p.Name && len(old.Windows) > 0 {
+				current[i].Windows = old.Windows
+				current[i].FetchedAt = old.FetchedAt
+				break
+			}
+		}
+	}
 }
 
 func (m Model) View() string {
@@ -201,11 +218,7 @@ func (m Model) renderPanel(id string) string {
 		lines = append(lines, renderProduct(p, m.now, compact))
 	}
 	if s := snap.Spend; s != nil {
-		if s.Unavailable != nil {
-			lines = append(lines, fmt.Sprintf("%-20s %s", "API spend (month)", dimStyle.Render("unavailable — "+s.Unavailable.Error())))
-		} else {
-			lines = append(lines, fmt.Sprintf("%-20s %.2f %s", "API spend (month)", s.MonthToDate.Amount, s.MonthToDate.Currency))
-		}
+		lines = append(lines, renderSpend("API spend (month)", s))
 	}
 	if err != nil {
 		// Stale but honest: keep showing the last good data, labelled
@@ -229,15 +242,30 @@ func errLine(err error) string {
 	return fmt.Sprintf("fetch failed: %v", err)
 }
 
-// renderProduct shows a product's windows, or its typed reason for
-// having none — a state, not an error.
+func renderSpend(label string, s *engine.SpendStatus) string {
+	if s.Unavailable != nil {
+		return fmt.Sprintf("%-20s %s", label, dimStyle.Render("unavailable — "+s.Unavailable.Error()))
+	}
+	line := fmt.Sprintf("%-20s %.2f %s", label, s.MonthToDate.Amount, s.MonthToDate.Currency)
+	if !s.StaleAsOf.IsZero() {
+		line += dimStyle.Render("  as of " + s.StaleAsOf.Format("15:04") + " — refresh failed")
+	}
+	return line
+}
+
 func renderProduct(p engine.Product, now time.Time, compact bool) string {
-	if p.Unavailable != nil {
-		return fmt.Sprintf("%-20s %s", p.Name, dimStyle.Render(p.Unavailable.Error()))
+	if p.Spend != nil {
+		return renderSpend(p.Name+" spend (month)", p.Spend)
+	}
+	if p.Err != nil && len(p.Windows) == 0 {
+		return fmt.Sprintf("%-20s %s", p.Name, dimStyle.Render(errLine(p.Err)))
 	}
 	lines := []string{p.Name}
 	for _, w := range p.Windows {
 		lines = append(lines, renderWindow(w, now, compact))
+	}
+	if p.Err != nil {
+		lines = append(lines, dimStyle.Render("as of "+p.FetchedAt.Format("15:04")+" — "+errLine(p.Err)))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -275,6 +303,8 @@ func providerTitle(id string) string {
 		return "Anthropic"
 	case "openai":
 		return "OpenAI"
+	case "opencode":
+		return "OpenCode"
 	case "zai":
 		return "Z.AI"
 	}

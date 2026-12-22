@@ -8,10 +8,8 @@ import (
 	"time"
 )
 
-// Backoff bounds for rate-limited (HTTP 429) endpoints. The base sits
-// comfortably above the quota poll cadence so a single 429 stops the
-// hammering rather than retrying on the next tick; consecutive 429s
-// double the wait up to the cap.
+// Backoff bounds for rate-limited (HTTP 429) endpoints. Consecutive
+// 429s double the wait up to the cap, even on manual refresh.
 const (
 	rateLimitBase = 30 * time.Second
 	rateLimitCap  = 10 * time.Minute

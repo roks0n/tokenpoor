@@ -21,8 +21,8 @@ func TestMissingFileIsZeroConfigNotAnError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load on missing file: %v", err)
 	}
-	if got := cfg.QuotaInterval(); got != 10*time.Second {
-		t.Errorf("default QuotaInterval = %v, want 10s", got)
+	if got := cfg.QuotaInterval(); got != time.Minute {
+		t.Errorf("default QuotaInterval = %v, want 1m", got)
 	}
 	if got := cfg.BalanceInterval(); got != 60*time.Second {
 		t.Errorf("default BalanceInterval = %v, want 60s", got)

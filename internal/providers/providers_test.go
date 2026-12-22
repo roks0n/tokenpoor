@@ -17,6 +17,14 @@ import (
 	"github.com/roks0n/tokenpoor/internal/providers"
 )
 
+// Fixture accounts must not pick up a developer's real API keys.
+func TestMain(m *testing.M) {
+	for _, name := range []string{"OPENCODE_API_KEY", "OPENCODE_USAGE_KEY", "OPENCODE_GO_API_KEY"} {
+		os.Unsetenv(name)
+	}
+	os.Exit(m.Run())
+}
+
 // Trimmed capture of GET /api/oauth/usage, observed 2026-08-04
 // (docs/research/provider-endpoints.md).
 const anthropicUsageBody = `{

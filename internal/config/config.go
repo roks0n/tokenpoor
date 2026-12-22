@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	defaultQuotaInterval   = 10 * time.Second
+	DefaultQuotaInterval   = time.Minute
 	defaultBalanceInterval = 60 * time.Second
 	defaultRescanInterval  = 5 * time.Minute
 )
@@ -86,7 +86,7 @@ func Load(path string) (Config, error) {
 
 func (c Config) QuotaInterval() time.Duration {
 	if c.quota == 0 {
-		return defaultQuotaInterval
+		return DefaultQuotaInterval
 	}
 	return c.quota
 }

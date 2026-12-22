@@ -1,26 +1,24 @@
-// Package opencode reads opencode's credential store.
-//
-// TODO(upstream): both products report "no usage API available yet"
-// because, as of 2026-08, opencode has no API-key-accessible usage or
-// balance endpoint. The console's Go page (rolling/weekly/monthly
-// usage) is fed by a cookie-authenticated SolidStart server function
-// ("use server" + withActor reading LiteTable usage rows) — wrong
-// credential (browser session, not the auth.json API key) and not a
-// stable API (server-function RPC ids change per deploy). Scraping it
-// would break ADR-0003/0004. Unblocks when opencode ships something
-// like `GET /zen/go/v1/usage` authenticated by the API key (z.ai's
-// /api/monitor/usage/quota/limit is the precedent); then implement
-// Fetch here and delete this note. Details:
-// docs/research/provider-endpoints.md.
+// Package opencode fetches Go quotas and Zen workspace spend.
 package opencode
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
+	"time"
 
 	"github.com/roks0n/tokenpoor/internal/engine"
+)
+
+const (
+	goUsagePath = "/inference/go/v1/usage"
+	exportPath  = "/console/api/v2/usage/export"
 )
 
 type Provider struct{}
@@ -30,76 +28,150 @@ func authPath(env engine.Env) string {
 }
 
 func (Provider) Locations(env engine.Env) []string {
-	return []string{authPath(env)}
+	return []string{authPath(env), "$OPENCODE_API_KEY", "$OPENCODE_USAGE_KEY", "$OPENCODE_GO_API_KEY"}
 }
 
-// entry is one provider record in auth.json (keyed by provider id).
 type entry struct {
-	Type string `json:"type"`
-	Key  string `json:"key"`
+	Key string `json:"key"`
+}
+
+// Decode only OpenCode's own entries. The store can include a second
+// copy of the Codex login, which belongs to the OpenAI provider.
+type credentials struct {
+	Zen entry `json:"opencode"`
+	Go  entry `json:"opencode-go"`
+}
+
+func readCredentials(path string) credentials {
+	raw, err := os.ReadFile(path)
+	var keys credentials
+	if err != nil || json.Unmarshal(raw, &keys) != nil {
+		return credentials{}
+	}
+	return keys
 }
 
 func (Provider) Discover(env engine.Env) []engine.Account {
 	defaultPath := authPath(env)
+	getenv := env.GetenvFunc()
+	base := env.OpenCodeBaseURL
+	if base == "" {
+		base = "https://opencode.ai"
+	}
 	var accounts []engine.Account
 	for _, path := range engine.CredentialPaths(env, "opencode", defaultPath) {
-		id := "opencode:default"
-		if path != defaultPath {
-			id = "opencode:" + path
+		keys := readCredentials(path)
+		id := "opencode:" + path
+		if path == defaultPath {
+			id = "opencode:default"
+			shared := getenv("OPENCODE_API_KEY")
+			keys.Zen.Key = cmp.Or(getenv("OPENCODE_USAGE_KEY"), shared, keys.Zen.Key)
+			keys.Go.Key = cmp.Or(getenv("OPENCODE_GO_API_KEY"), shared, keys.Go.Key)
 		}
-		if acc := discoverOne(env, path, id); acc != nil {
-			accounts = append(accounts, acc)
+		if keys.Zen.Key != "" || keys.Go.Key != "" {
+			accounts = append(accounts, &account{
+				env: env, base: base, id: id, zenKey: keys.Zen.Key, goKey: keys.Go.Key,
+			})
 		}
 	}
 	return accounts
 }
 
-func discoverOne(env engine.Env, path, id string) engine.Account {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
-	var entries map[string]entry
-	if err := json.Unmarshal(raw, &entries); err != nil {
-		return nil
-	}
-	// Only opencode's own products become products of this account. Other
-	// entries (e.g. the duplicated ChatGPT OAuth login) are ignored: their
-	// owning provider's store is the source of truth, and duplicating
-	// them here would render the same account twice.
-	var products []engine.Product
-	if e, ok := entries["opencode"]; ok && e.Key != "" {
-		products = append(products, product("Zen"))
-	}
-	if e, ok := entries["opencode-go"]; ok && e.Key != "" {
-		products = append(products, product("Go"))
-	}
-	if len(products) == 0 {
-		return nil
-	}
-	return &account{env: env, id: id, products: products}
-}
-
-func product(name string) engine.Product {
-	return engine.Product{
-		Name:        name,
-		Unavailable: &engine.Unavailable{Reason: engine.ReasonNoUsageAPI},
-	}
-}
-
 type account struct {
-	env      engine.Env
-	id       string
-	products []engine.Product
+	env    engine.Env
+	base   string
+	id     string
+	zenKey string
+	goKey  string
 }
 
 func (a *account) ID() string { return a.id }
 
 func (a *account) Fetch(ctx context.Context) (engine.Snapshot, error) {
-	// No endpoint to call yet: the snapshot's truth is the product list.
-	return engine.Snapshot{
-		ProviderID: "opencode",
-		Products:   a.products,
-		FetchedAt:  a.env.NowFunc()(),
-	}, nil
+	// A slow workspace export must leave Go the full request deadline.
+	var wg sync.WaitGroup
+	var spend *engine.SpendStatus
+	if a.zenKey != "" {
+		wg.Go(func() { spend = a.spend(ctx) })
+	}
+	goProduct := engine.Product{Name: "Go"}
+	if a.goKey != "" {
+		goProduct.Windows, goProduct.Err = a.windows(ctx)
+		goProduct.FetchedAt = a.env.NowFunc()()
+	}
+	wg.Wait()
+	snap := engine.Snapshot{ProviderID: "opencode", FetchedAt: a.env.NowFunc()()}
+	if spend != nil {
+		snap.Products = append(snap.Products, engine.Product{Name: "Zen", Spend: spend})
+	}
+	if a.goKey != "" {
+		snap.Products = append(snap.Products, goProduct)
+	}
+	return snap, nil
+}
+
+func (a *account) get(ctx context.Context, path, query, key string) (*http.Response, error) {
+	gate := a.base + path + "|" + key
+	if until, blocked := engine.RateLimitedUntil(a.env, gate); blocked {
+		return nil, &engine.RateLimited{Endpoint: path, RetryAt: until}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.base+path+query, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := a.env.Client().Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusOK {
+		engine.ClearRateLimit(gate)
+		return resp, nil
+	}
+	resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusTooManyRequests:
+		delay := engine.ParseRetryAfter(resp.Header, a.env.NowFunc()())
+		return nil, &engine.RateLimited{Endpoint: path, RetryAt: engine.NoteRateLimit(a.env, gate, delay)}
+	case http.StatusUnauthorized:
+		return nil, &engine.Unavailable{Reason: engine.ReasonInvalidKey}
+	case http.StatusForbidden:
+		if path == goUsagePath {
+			return nil, &engine.Unavailable{Reason: engine.ReasonNoGoAccess}
+		}
+		return nil, &engine.Unavailable{Reason: engine.ReasonNoUsageRead}
+	default:
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+}
+
+func (a *account) windows(ctx context.Context) ([]engine.Window, error) {
+	resp, err := a.get(ctx, goUsagePath, "", a.goKey)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var data struct {
+		Usage map[string]struct {
+			Percent  *int      `json:"percent"`
+			ResetsAt time.Time `json:"resetsAt"`
+			Status   string    `json:"status"`
+		} `json:"usage"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+		return nil, errors.New("invalid Go usage response")
+	}
+	var windows []engine.Window
+	for _, field := range []struct{ key, label string }{
+		{"rolling", "Session (5h)"}, {"weekly", "Weekly"}, {"monthly", "Monthly"},
+	} {
+		m := data.Usage[field.key]
+		if m.Percent == nil || *m.Percent < 0 || *m.Percent > 100 || m.ResetsAt.IsZero() {
+			return nil, fmt.Errorf("invalid %s usage", field.key)
+		}
+		windows = append(windows, engine.Window{
+			Label: field.label, Percent: float64(*m.Percent), ResetsAt: m.ResetsAt, Severity: m.Status,
+		})
+	}
+	return windows, nil
 }

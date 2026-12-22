@@ -23,6 +23,8 @@ type Env struct {
 	// OpenAIPlatformBaseURL overrides api.openai.com (admin billing API)
 	// when non-empty — a different origin from the Codex backend.
 	OpenAIPlatformBaseURL string
+	// OpenCodeBaseURL overrides opencode.ai for both Go and Console.
+	OpenCodeBaseURL string
 	// ZAIBaseURL overrides api.z.ai when non-empty.
 	ZAIBaseURL string
 	HTTPClient *http.Client
@@ -108,9 +110,11 @@ type Reason string
 
 const (
 	ReasonTokenExpired Reason = "token_expired"
-	// ReasonNoUsageAPI: the provider exposes no API-key-accessible usage
-	// or balance endpoint at all (e.g. opencode as of 2026-08).
-	ReasonNoUsageAPI Reason = "no_usage_api"
+	// ReasonNoUsageAPI: the provider exposes no usable quota endpoint.
+	ReasonNoUsageAPI  Reason = "no_usage_api"
+	ReasonInvalidKey  Reason = "invalid_key"
+	ReasonNoGoAccess  Reason = "no_go_access"
+	ReasonNoUsageRead Reason = "no_usage_read"
 	// ReasonNoPlanQuota: the key has no Coding Plan quota response.
 	ReasonNoPlanQuota Reason = "no_plan_quota"
 	// ReasonNoAdminKey: spend needs an org admin key and none was found.
@@ -137,6 +141,12 @@ func (u *Unavailable) Error() string {
 		return "token expired — re-auth by running `" + u.CLI + "`"
 	case ReasonNoUsageAPI:
 		return "no usage API available yet"
+	case ReasonInvalidKey:
+		return "API key rejected (401)"
+	case ReasonNoGoAccess:
+		return "key has no Go access"
+	case ReasonNoUsageRead:
+		return "key needs usage:read"
 	case ReasonNoPlanQuota:
 		return "no Coding Plan quota found for this API key"
 	case ReasonNoAdminKey:
@@ -160,14 +170,18 @@ type Money struct {
 type SpendStatus struct {
 	MonthToDate Money
 	Unavailable *Unavailable
+	// StaleAsOf is set only when a refresh failed after a successful fetch.
+	StaleAsOf time.Time
 }
 
 // Product is one product within an account (e.g. opencode's Zen and Go).
-// It either has live data in its windows or a typed reason it doesn't.
+// Each product can refresh independently of the others.
 type Product struct {
-	Name        string
-	Windows     []Window
-	Unavailable *Unavailable
+	Name      string
+	Windows   []Window
+	Spend     *SpendStatus
+	Err       error
+	FetchedAt time.Time
 }
 
 // Account is a discovered credential that can be fetched.

@@ -14,14 +14,39 @@ writes to or refreshes anyone else's credentials.
 | --- | --- | --- |
 | Anthropic (Claude subscription) | `.claude/.credentials.json` | `claude` |
 | OpenAI (Codex) | `.codex/auth.json` | `codex` |
-| opencode | `.local/share/opencode/auth.json` | `opencode` |
+| OpenCode (Go and Zen) | `.local/share/opencode/auth.json` or the [environment variables below](#opencode) | `opencode` |
 | Z.AI | `ZAI_API_KEY` or `Z_AI_API_KEY` environment variable | Z.AI API console |
 
 Everything found is tracked automatically; there is no onboarding step.
 A panel shows each account's plan, its rate-limit windows with reset
 countdowns, and — where available — month-to-date spend.
 
-### API spend
+Z.AI quota tracking supports Coding Plan keys. Export your key as `ZAI_API_KEY`
+before you start tokenpoor.
+
+### OpenCode
+
+The Go panel shows the percentage used and the reset time for the 5-hour,
+weekly, and monthly limits. Zen shows the workspace's model spend for the
+current UTC month. The [usage export](https://opencode.ai/docs/console/api/usage-export/)
+excludes hosted services such as web search. OpenCode does not publish the
+remaining prepaid balance through this API.
+
+Set `OPENCODE_API_KEY` to use one key for Go and Zen on the default account.
+This key takes priority over `opencode-go` and `opencode` in `auth.json`.
+You can override it for each product:
+
+- `OPENCODE_GO_API_KEY` selects the Go key. Use a key covered by your
+  [Go subscription](https://opencode.ai/docs/console/go/#usage).
+- `OPENCODE_USAGE_KEY` selects the key for Zen spend. In the
+  [Console](https://opencode.ai/console), use an owner, admin, or service
+  account key with **Usage > Read** (`usage:read`). A **Models only** key
+  cannot export spend.
+
+Environment keys also work without `auth.json`. If you change permissions on
+the same rejected export key, restart tokenpoor to retry it.
+
+### Anthropic and OpenAI spend
 
 Spend is real pay-as-you-go money (subscription fees are never counted).
 It needs an **org admin key**, supplied via environment variable:
@@ -29,9 +54,7 @@ It needs an **org admin key**, supplied via environment variable:
 - Anthropic: `ANTHROPIC_ADMIN_KEY`
 - OpenAI: `OPENAI_ADMIN_KEY`
 
-Without one, the panel says so rather than guessing. opencode exposes no
-usage API and is shown as such. Z.AI quota tracking currently supports
-Coding Plan keys; export one as `ZAI_API_KEY` before starting tokenpoor.
+Without an admin key, the panel shows that spend is unavailable.
 
 ## Install
 
@@ -71,8 +94,8 @@ Keys:
 - `r` — refresh now (rescans credential stores and refetches)
 - `q` / `Ctrl-C` — quit
 
-Data refreshes on its own: quota windows on a fast cadence, spend on a
-slower one. When a provider rate-limits a fetch (HTTP 429), tokenpoor
+By default, tokenpoor checks quotas and spend once a minute. Reset
+countdowns update locally every second. When a provider rate-limits a fetch (HTTP 429), tokenpoor
 backs off and keeps showing the last good data, stamped with when it was
 fetched, rather than hammering the endpoint.
 
@@ -94,11 +117,10 @@ ignore = ["anthropic:claude-subscription"]
 provider = "anthropic"
 credentials_path = "/path/to/.credentials.json"
 
-# Override refresh cadences (Go duration strings). Bump `quota` if a
-# provider starts rate-limiting you.
+# Increase quota to "2m" if a provider frequently returns HTTP 429.
 [intervals]
-quota   = "60s"   # rate-limit / usage windows
-balance = "60s"   # API spend
+quota   = "60s"   # refresh accounts and quota windows
+balance = "60s"   # minimum interval between spend requests
 rescan  = "5m"    # rediscover credential stores
 ```
 

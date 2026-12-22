@@ -29,6 +29,10 @@ func FetchSpendCached(env Env, cacheKey string, fetch func() (SpendStatus, bool,
 	spendCache.Lock()
 	entry, ok := spendCache.m[cacheKey]
 	spendCache.Unlock()
+	// Never carry last month's spend into a new UTC month, even on failure.
+	if ok && !entry.permanent && entry.fetchedAt.UTC().Format("2006-01") != now.UTC().Format("2006-01") {
+		ok = false
+	}
 	if ok && (entry.permanent || now.Sub(entry.fetchedAt) < env.BalanceRefreshInterval()) {
 		s := entry.status
 		return &s
@@ -39,6 +43,7 @@ func FetchSpendCached(env Env, cacheKey string, fetch func() (SpendStatus, bool,
 		if ok {
 			// Transient failure: keep serving the last known status.
 			s := entry.status
+			s.StaleAsOf = entry.fetchedAt
 			return &s
 		}
 		return &SpendStatus{Unavailable: &Unavailable{Reason: ReasonSpendFetchFailed}}

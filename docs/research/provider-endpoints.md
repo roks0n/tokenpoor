@@ -111,14 +111,28 @@ Notes: `plan_type` and `email` come straight from the response (no JWT decode ne
 
 Top-level keys are provider ids; entries are `type: "api"` (key) or `type: "oauth"` (access/refresh/expires-ms). The `openai` oauth entry duplicates the Codex ChatGPT login (same account UUID) — Discovery should dedupe accounts found in multiple stores (same `account_id` ⇒ one panel).
 
-### Usage/balance endpoints — **none exist** (spec-impacting finding)
+### Usage endpoints (2026-12-22)
 
-- The Zen gateway exposes only inference + model routes: `zen/v1/{chat,messages.ts,models.ts,models/,responses.ts}` (repo anomalyco/opencode, `packages/console/app/src/routes/zen/`, branch dev, 2026-08-04). No usage, balance, or credits route.
-- Probed with the real key on 2026-08-04: `zen/v1/usage`, `zen/v1/balance`, `zen/v1/credits`, `zen/go/v1/usage`, `api/usage`, `api/balance`, `api/workspace` → all HTTP 404.
-- The console's Go/usage pages (`packages/console/app/src/routes/workspace/[id]/usage/…`, `…/go/…`) are SolidStart server functions behind browser session cookies — not callable with the API key.
-- Confirmed at source level 2026-08-05: the Go page's rolling/weekly/monthly numbers come from `queryLiteSubscription` (`workspace/[id]/go/lite-section.tsx`) — `"use server"` + `withActor`, reading `LiteTable.rollingUsage/weeklyUsage/monthlyUsage` and shaping them via `Subscription.analyzeRollingUsage/analyzeWeeklyUsage/analyzeMonthlyUsage`. Server-function RPC ids are build artifacts (unstable across deploys) and the auth is the browser session cookie, so tokenpoor cannot and should not call it (ADR-0003/0004). Unblocks when opencode ships an API-key-authenticated usage route (e.g. `GET /zen/go/v1/usage`).
+Both endpoints accept `Authorization: Bearer <key>`. A live check with
+`OPENCODE_API_KEY` returned all three Go limits and the Zen workspace export.
+The tests use the documented response formats.
 
-**Consequence:** ticket 05 as specced (Go windows + Zen balance) cannot be built today. The opencode panel can show discovery/auth presence and products only, with a typed "no usage API available" state, until opencode ships an endpoint.
+- [Go usage](https://opencode.ai/docs/console/go/#usage): `GET https://opencode.ai/inference/go/v1/usage`.
+  `usage.rolling` (5 hours), `usage.weekly`, and `usage.monthly` each contain
+  `percent` used, `resetsAt` (ISO 8601), and `status`. HTTP 403 means the key
+  has no Go access. The response gives no plan name or dollar limits.
+- [Zen workspace export](https://opencode.ai/docs/console/api/usage-export/):
+  `GET https://opencode.ai/console/api/v2/usage/export?range=30d`.
+  The key needs `usage:read` and an owner, admin, or service account.
+  The CSV includes today in UTC. Use `7d` through day 7, `30d` through day 30,
+  and `90d` on day 31. For the current UTC month, sum `cost_micro_cents`
+  for `provider=opencode` across all members and service accounts.
+  One USD equals 100,000,000 micro-cents. Subscription usage costs zero in
+  this export. The export excludes web search and other hosted services.
+
+The [Console API index](https://opencode.ai/console/api/v2) lists no prepaid
+balance endpoint. Owners and admins can see the balance in
+[Billing](https://opencode.ai/docs/console/billing/#check-your-balance).
 
 ## Admin billing APIs (Spend)
 
@@ -144,7 +158,7 @@ Docs: https://platform.openai.com/docs/api-reference/usage (Costs endpoint). End
 | `sk-admin-…` | OpenAI admin key | yes |
 | `sk-proj-…` / other `sk-…` OpenAI | OpenAI project/legacy key | no |
 | `sk-or-v1-…` | OpenRouter key (observed in env as `OPENROUTER_OPENAI_API_KEY`) | future provider |
-| `sk-…` (67 chars, opencode store) | opencode Zen/Go key | no endpoint today |
+| `sk-…` or `oc_sk_…` (OpenCode store) | OpenCode API key | workspace export requires `usage:read` |
 
 Prefixes are self-describing enough that the admin probe is only needed for ambiguity; a probe = one GET to the respective cost endpoint (200 ⇒ admin, 401/403 ⇒ not).
 
